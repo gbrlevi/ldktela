@@ -93,3 +93,4 @@ certas.
 | [0039](0039-a-camera-tem-dois-caminhos-de-captura.md) | A câmera tem dois caminhos de captura: Media Foundation e DirectShow | Aceito; altera a decisão 8 do 0038; emendado em 2026-09-27 |
 | [0040](0040-novidades-vem-do-release-e-aparecem-uma-vez.md) | As novidades vêm do release no GitHub e aparecem uma vez, depois de atualizar | Aceito |
 | [0041](0041-entrar-numa-tela-e-um-gesto.md) | Entrar numa tela é um gesto, não o padrão | Aceito; substitui o padrão do 0036 |
+| [0042](0042-quem-assiste-declara-o-que-assiste.md) | Quem assiste declara o que assiste, num atributo do LiveKit | Aceito; corrige a contagem do 0036 |

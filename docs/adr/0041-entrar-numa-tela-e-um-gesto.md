@@ -43,8 +43,9 @@ um "Entrar" novo, como no Discord. Sair do canal de voz esquece tudo.
 - Ver uma tela custa um clique. Com o palco vazio, a sala mostra a lista de pessoas com "AO VIVO" e
   "Entrar" no corpo da janela; com vídeo no palco, a lista está no rodapé e o cabeçalho conta as
   telas não assistidas (`· 1 fora`).
-- "Quem está vendo a sua tela" continua sendo a aproximação descrita no ADR-0036: conta quem está
-  na sala de mídia, não quem entrou na sua trilha. Com o novo padrão a aproximação fica mais
-  grosseira, e corrigi-la continua exigindo o servidor observar assinaturas.
+- "Quem está vendo a sua tela", que contava a sala de mídia inteira (ADR-0036), virou uma contagem
+  otimista. Corrigida pelo [ADR-0042](0042-quem-assiste-declara-o-que-assiste.md).
+- Com a janela em foco, uma tela que começa produz um aviso passageiro dentro do aplicativo; com
+  ela escondida, quem avisa continua sendo a notificação do sistema (RF-27).
 - O servidor não muda. Assinar é uma negociação entre espectador e SFU; a admissão (ADR-0010) é a
   mesma.

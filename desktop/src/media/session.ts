@@ -12,8 +12,11 @@ import {
   type PublishPreset,
   type QualityChoice,
   shouldSilenceOtherScreens,
+  encodeWatching,
   useMediaStore,
   watchedByDefault,
+  watchersOf,
+  WATCHING_ATTRIBUTE,
 } from '../store/media';
 import {
   ownerOfPublication,
@@ -129,6 +132,8 @@ export class MediaSession {
    * no Discord.
    */
   private readonly choices = new Map<PublicationId, boolean>();
+  /** A última declaração de "estou assistindo" enviada à sala (ADR-0042). */
+  private declaredWatching: string | null = null;
   private statsTimer: ReturnType<typeof setInterval> | null = null;
   private rejoinTimer: ReturnType<typeof setTimeout> | null = null;
   private rejoinAttempt = 0;
@@ -488,6 +493,7 @@ export class MediaSession {
     const store = useMediaStore.getState();
     this.choices.set(id, subscribed);
     store.setSubscribed(id, subscribed);
+    this.declareWatching();
     const owner = ownerOfPublication(id);
     const source = sourceOfPublication(id);
     if (!subscribed) {
@@ -602,7 +608,10 @@ export class MediaSession {
     }
     log.info('sala: conectado ao LiveKit', { sala: credentials.room });
     store.setConnection('connected');
+    // Uma sala nova não sabe de nada que declaramos na anterior.
+    this.declaredWatching = null;
     this.announceExisting(room);
+    this.declareWatching();
     this.syncViewers();
   }
 
@@ -629,10 +638,14 @@ export class MediaSession {
         const id = publicationId(ownerOf(participant.identity), source);
         this.choices.delete(id);
         this.forget(id);
+        this.declareWatching();
         this.syncViewers();
       }
     });
     room.on(RoomEvent.ParticipantConnected, () => {
+      this.syncViewers();
+    });
+    room.on(RoomEvent.ParticipantAttributesChanged, () => {
       this.syncViewers();
     });
     room.on(RoomEvent.ParticipantDisconnected, (participant) => {
@@ -643,6 +656,7 @@ export class MediaSession {
         }
       }
       this.forgetOwner(owner);
+      this.declareWatching();
       this.syncViewers();
     });
     room.on(RoomEvent.Reconnecting, () => {
@@ -700,6 +714,31 @@ export class MediaSession {
     if (wanted) {
       publication.setSubscribed(true);
     }
+    this.declareWatching();
+  }
+
+  /**
+   * Diz à sala em que publicações este espectador entrou (ADR-0042).
+   *
+   * É a única fonte de "quem está vendo a sua tela": o SFU sabe quem assina o
+   * quê, mas não conta isso a quem publica. Só é reenviada quando muda.
+   */
+  private declareWatching(): void {
+    const room = this.room;
+    if (room === null || useMediaStore.getState().connection !== 'connected') {
+      return;
+    }
+    const value = encodeWatching(useMediaStore.getState().publications);
+    if (value === this.declaredWatching) {
+      return;
+    }
+    this.declaredWatching = value;
+    room.localParticipant.setAttributes({ [WATCHING_ATTRIBUTE]: value }).catch((error: unknown) => {
+      // Um servidor antigo, que ainda não concede a permissão, recusa. A
+      // contagem fica incompleta; assistir continua funcionando.
+      log.warn('sala: não consegui declarar o que assisto', { error: describeError(error) });
+      this.declaredWatching = null;
+    });
   }
 
   /** Our own publishing connection, which is a remote participant to this one. */
@@ -816,27 +855,19 @@ export class MediaSession {
   }
 
   /**
-   * Who is watching.
-   *
-   * Publishing connections are skipped: they are not people, and counting them
-   * would make every publisher show up as one of their own viewers.
+   * Who is watching each of our publications, per what every viewer declares
+   * (ADR-0042). Being in the media room is no longer watching: nobody joins a
+   * screen on their own any more (ADR-0041).
    */
   private syncViewers(): void {
     const room = this.room;
     if (room === null) {
-      useMediaStore.getState().setViewerIds([]);
+      useMediaStore.getState().setViewerIds([], []);
       return;
     }
-    const viewers: string[] = [];
-    for (const participant of room.remoteParticipants.values()) {
-      if (participant.identity.endsWith(PUBLISHER_SUFFIX)) {
-        continue;
-      }
-      if (participant.getTrackPublication(Track.Source.ScreenShare) === undefined) {
-        viewers.push(participant.identity);
-      }
-    }
-    useMediaStore.getState().setViewerIds(viewers);
+    const me = useSessionStore.getState().user?.id;
+    const viewers = watchersOf(room.remoteParticipants.values(), me);
+    useMediaStore.getState().setViewerIds(viewers.screen, viewers.camera);
   }
 
   private startStatsSampling(): void {

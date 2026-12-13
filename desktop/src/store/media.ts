@@ -154,8 +154,14 @@ export interface MediaState {
   solo: boolean;
   /** Publication currently in the picture-in-picture window (RF-33). */
   detached: PublicationId | null;
-  /** Identities connected to the media room, minus ourselves: the viewers. */
+  /**
+   * Quem entrou na nossa tela, pelo que cada espectador declara (ADR-0042).
+   * Antes era todo mundo na sala de mídia; com ninguém entrando sozinho
+   * (ADR-0041), isso virou uma contagem otimista.
+   */
   viewerIds: string[];
+  /** Quem está assistindo a nossa câmera, pela mesma declaração. */
+  cameraViewerIds: string[];
   stats: PublisherStats | null;
 }
 
@@ -190,7 +196,7 @@ interface MediaStore extends MediaState {
   focus: (id: PublicationId | null) => void;
   setSolo: (solo: boolean) => void;
   setDetached: (id: PublicationId | null) => void;
-  setViewerIds: (ids: string[]) => void;
+  setViewerIds: (screen: string[], camera?: string[]) => void;
   setStats: (stats: PublisherStats | null) => void;
   reset: () => void;
 }
@@ -220,6 +226,7 @@ const INITIAL: MediaState = {
   solo: false,
   detached: null,
   viewerIds: [],
+  cameraViewerIds: [],
   stats: null,
 };
 
@@ -465,8 +472,8 @@ export const useMediaStore = create<MediaStore>()((set) => ({
   setDetached: (detached) => {
     set({ detached });
   },
-  setViewerIds: (viewerIds) => {
-    set({ viewerIds });
+  setViewerIds: (viewerIds, cameraViewerIds = []) => {
+    set({ viewerIds, cameraViewerIds });
   },
   setStats: (stats) => {
     set({ stats });
@@ -484,6 +491,55 @@ export const useMediaStore = create<MediaStore>()((set) => ({
  * and the elapsed clock all come from the server under the plain user id.
  */
 export const PUBLISHER_SUFFIX = '~pub';
+
+/**
+ * O atributo do LiveKit em que cada espectador declara em que publicações
+ * entrou (ADR-0042). O valor são ids de publicação separados por vírgula.
+ */
+export const WATCHING_ATTRIBUTE = 'watching';
+
+/**
+ * O que este espectador declara estar assistindo: as publicações em que entrou,
+ * em ordem estável, para que uma declaração igual não seja reenviada.
+ */
+export function encodeWatching(publications: Record<PublicationId, PublicationState>): string {
+  return Object.values(publications)
+    .filter((publication) => publication.subscribed)
+    .map((publication) => publication.id)
+    .sort()
+    .join(',');
+}
+
+/**
+ * Quem está assistindo cada publicação nossa, lido das declarações da sala.
+ *
+ * Conexões de quem publica não são gente e não declaram nada; ficam de fora
+ * mesmo que algum atributo escape nelas.
+ */
+export function watchersOf(
+  participants: Iterable<{ identity: string; attributes: Readonly<Record<string, string>> }>,
+  me: string | undefined,
+): { screen: string[]; camera: string[] } {
+  const result = { screen: [] as string[], camera: [] as string[] };
+  if (me === undefined) {
+    return result;
+  }
+  const screen = publicationId(me, 'screen');
+  const camera = publicationId(me, 'camera');
+  for (const participant of participants) {
+    if (participant.identity.endsWith(PUBLISHER_SUFFIX)) {
+      continue;
+    }
+    const declared = (participant.attributes[WATCHING_ATTRIBUTE] ?? '').split(',');
+    if (declared.includes(screen)) {
+      result.screen.push(participant.identity);
+    }
+    if (declared.includes(camera)) {
+      result.camera.push(participant.identity);
+    }
+  }
+  return result;
+}
 
 export function ownerOf(identity: string): string {
   return identity.endsWith(PUBLISHER_SUFFIX)

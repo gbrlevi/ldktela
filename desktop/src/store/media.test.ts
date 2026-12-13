@@ -7,8 +7,11 @@ import {
   SELF_OWNER,
   shouldSilenceOtherScreens,
   useMediaStore,
+  encodeWatching,
   visibleTiles,
   watchedByDefault,
+  watchersOf,
+  WATCHING_ATTRIBUTE,
   withAnnounced,
   withoutTrack,
   withTrack,
@@ -483,5 +486,50 @@ describe('câmera ao lado da tela (ADR-0038)', () => {
 
     store.setPublishing(true, true, 'excluding_discord');
     expect(shouldSilenceOtherScreens(useMediaStore.getState())).toBe(true);
+  });
+});
+
+describe('quem está vendo a sua tela (ADR-0042)', () => {
+  const EU = 'eu';
+  function quem(
+    identity: string,
+    watching?: string,
+  ): { identity: string; attributes: Record<string, string> } {
+    return {
+      identity,
+      attributes: watching === undefined ? {} : { [WATCHING_ATTRIBUTE]: watching },
+    };
+  }
+
+  it('conta só quem entrou na tela, e não quem está na sala', () => {
+    const viewers = watchersOf([quem('ana', 'eu:screen'), quem('bia', ''), quem('bruno')], EU);
+    expect(viewers.screen).toEqual(['ana']);
+    expect(viewers.camera).toEqual([]);
+  });
+
+  it('separa quem vê a câmera de quem vê a tela', () => {
+    const viewers = watchersOf([quem('ana', 'eu:camera'), quem('bia', 'eu:camera,eu:screen')], EU);
+    expect(viewers.screen).toEqual(['bia']);
+    expect(viewers.camera).toEqual(['ana', 'bia']);
+  });
+
+  it('não conta quem assiste a tela de outra pessoa', () => {
+    expect(watchersOf([quem('ana', 'bruno:screen')], EU).screen).toEqual([]);
+  });
+
+  it('ignora conexões de publicação, que não são gente', () => {
+    expect(watchersOf([quem('ana~pub', 'eu:screen')], EU).screen).toEqual([]);
+  });
+
+  it('sem saber quem sou, não há o que contar', () => {
+    expect(watchersOf([quem('ana', 'eu:screen')], undefined).screen).toEqual([]);
+  });
+
+  it('declara só as publicações em que entrou, em ordem estável', () => {
+    let state = withAnnounced(fresh(), BIA, false);
+    state = withAnnounced(state, ANA_CAM, true);
+    state = withAnnounced(state, ANA, false);
+    state = enteredScreen(state, ANA);
+    expect(encodeWatching(state.publications)).toBe(`${ANA_CAM},${ANA}`);
   });
 });

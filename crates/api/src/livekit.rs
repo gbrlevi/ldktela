@@ -306,6 +306,11 @@ impl Rooms {
     /// cannot be replayed against another channel and carries no administrative
     /// capability. A viewer's token cannot publish anything at all — the
     /// topology is one-way by construction, not by client good behaviour.
+    ///
+    /// A viewer may update its own attributes, and only that: it is how each
+    /// viewer tells the room which publications it joined, so a publisher can
+    /// count who really watches (ADR-0042). The publishing identity never
+    /// needs it, and so never gets it.
     pub fn issue_token(
         &self,
         discord_channel_id: i64,
@@ -319,6 +324,7 @@ impl Rooms {
             can_subscribe: true,
             can_publish: publish,
             can_publish_data: false,
+            can_update_own_metadata: !publish,
             can_publish_sources: if publish {
                 PUBLISHABLE_SOURCES
                     .iter()
@@ -516,6 +522,22 @@ mod tests {
                 .is_none_or(|s| s.is_empty()),
             "espectador nao publica fonte nenhuma: {video}"
         );
+    }
+
+    /// Quem assiste declara em que telas entrou num atributo próprio (ADR-0042);
+    /// a conexão que publica não tem o que declarar.
+    #[test]
+    fn only_a_viewer_token_may_declare_what_it_watches() {
+        let rooms = Rooms::new(config());
+        let viewer = rooms
+            .issue_token(CHANNEL, Uuid::nil(), "pessoa", false)
+            .expect("emitindo token de espectador");
+        let publisher = rooms
+            .issue_token(CHANNEL, Uuid::nil(), "pessoa", true)
+            .expect("emitindo token de publicador");
+
+        assert_eq!(grants(&viewer)["canUpdateOwnMetadata"], true);
+        assert_eq!(grants(&publisher)["canUpdateOwnMetadata"], false);
     }
 
     /// O token cobre a tela e a câmera, e nunca o microfone.
