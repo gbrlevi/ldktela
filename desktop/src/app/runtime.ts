@@ -10,7 +10,7 @@ import {
 import { listen } from '@tauri-apps/api/event';
 import { chimeForShare, primeChime } from '../platform/chime';
 import type { PublicationSource } from '../media/publication';
-import { notifyShareStarted, shouldNotify } from '../platform/notify';
+import { notifyShareStarted, shouldNotify, shouldToastShare } from '../platform/notify';
 import { GatewayClient } from '../gateway/client';
 import { describeError, log } from '../log';
 import { defaultShareChoice } from '../media/hotkey';
@@ -288,11 +288,21 @@ function announceShare(publisherId: string, source: PublicationSource): void {
   // saber sem desviar o olhar.
   chimeForShare('start', publisherId, selfId, shouldSilenceOtherScreens(useMediaStore.getState()));
 
-  if (!shouldNotify({ publisherId, selfId, windowFocused: document.hasFocus() })) {
-    return;
-  }
   const participant = room.participants[publisherId];
   const name = participant?.user.display_name ?? participant?.user.username ?? 'Alguém';
+  const windowFocused = document.hasFocus();
+
+  // Com a janela em foco, o aviso é dentro do aplicativo (ADR-0041): ninguém
+  // entra sozinho na tela, então é ele que diz que há uma para entrar.
+  if (shouldToastShare({ publisherId, selfId, windowFocused, source })) {
+    useUiStore
+      .getState()
+      .toast('info', `${name} começou a compartilhar a tela. Para assistir, clique em Entrar.`);
+  }
+
+  if (!shouldNotify({ publisherId, selfId, windowFocused })) {
+    return;
+  }
   void notifyShareStarted(name, room.channelName, source);
 }
 
