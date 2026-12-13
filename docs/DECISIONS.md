@@ -822,3 +822,12 @@ autoridade (`docs/adr/` > `docs/SRS-v2.0-*.md` > `docs/websocket.md` >
   bastou pegar a primeira fonte do tipo `screen` (`media/hotkey.ts`, testado à parte por não
   precisar do Tauri para isso). Alternativa descartada: um segundo atalho só para começar — mais
   uma tecla para lembrar por um caso que o mesmo Ctrl+Shift+E já cobre olhando o estado atual.
+
+- **[S10] O aplicativo é instância única.** Fechar a janela esconde na bandeja (RF-26), e abrir o
+  ldktela de novo pelo atalho ou pelo menu Iniciar subia um segundo processo inteiro — outra
+  bandeja, outro atalho global disputado e outra conexão de sala com a mesma identidade, que o
+  LiveKit resolve derrubando a primeira. Agora o `tauri-plugin-single-instance` (plugin oficial,
+  registrado antes de todos) faz a segunda instância sair na hora e a primeira volta a mostrar a
+  janela, pelo mesmo `reveal` da bandeja — que passou a desfazer também o minimizado. O reinício
+  depois de atualizar (RF-28) continua funcionando: o `relaunch` passa pelo `RunEvent::Exit`, onde
+  o plugin solta o mutex antes de o processo novo subir.

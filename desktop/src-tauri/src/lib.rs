@@ -120,6 +120,13 @@ pub fn run() -> tauri::Result<()> {
     let watched = hotkey;
 
     tauri::Builder::default()
+        // Primeiro de todos, por exigencia do plugin: a segunda instancia
+        // precisa sair antes de registrar atalho, bandeja ou qualquer outra
+        // coisa. Quem ja estava aberto so traz a janela de volta, como se o
+        // usuario tivesse clicado na bandeja.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            reveal(app);
+        }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -326,6 +333,9 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 
 fn reveal(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        // Escondida (fechada no X) volta com `show`; minimizada, so com
+        // `unminimize`. Abrir de novo pelo atalho tem de resolver as duas.
+        let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
     }
