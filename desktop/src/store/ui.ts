@@ -32,7 +32,13 @@ interface UiState {
    * sobrepõem, e o último a sair é que solta.
    */
   chromeHolds: number;
-  /** RF-31 e ADR-0030: ver, ou não, a própria tela na grade. */
+  /**
+   * RF-31 e ADR-0030: ver, ou não, a própria tela na grade.
+   *
+   * Começa desligado (emenda de 2026-12-13 ao ADR-0030): quem compartilha já
+   * está olhando para o que compartilha, e o espelho dentro do aplicativo só
+   * aparece quando a pessoa pede.
+   */
   showSelfPreview: boolean;
   /**
    * Quanto da largura, em porcentagem, a coluna lateral do foco parcial ocupa
@@ -55,7 +61,7 @@ let nextId = 1;
 export const useUiStore = create<UiStore>()((set, get) => ({
   toasts: [],
   chromeHolds: 0,
-  showSelfPreview: true,
+  showSelfPreview: false,
   railWidth: 24,
 
   toast: (tone, text) => {

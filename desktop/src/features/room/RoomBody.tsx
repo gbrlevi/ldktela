@@ -128,6 +128,20 @@ function InRoom({ onShare, onStop }: RoomBodyProps) {
       {fault !== null || !cameraOn ? null : (
         <div className="mt-group">
           <CameraPanel />
+          {/* O preview começa escondido (emenda de 2026-12-13 ao ADR-0030).
+              Com a tela no ar, o botão de ver mora no bloco dela; só com a
+              câmera, é aqui o único caminho até a própria imagem. */}
+          {!showSelfPreview && !publishing && (
+            <Button
+              icon="eye"
+              onClick={() => {
+                setShowSelfPreview(true);
+              }}
+              className="mt-group w-full py-2"
+            >
+              Ver a minha própria câmera
+            </Button>
+          )}
           <Button
             variant="danger"
             icon="camera"

@@ -81,7 +81,7 @@ certas.
 | [0027](0027-publicador-e-um-segundo-participante.md) | Quem publica entra na sala como um segundo participante | Aceito |
 | [0028](0028-silenciar-telas-alheias-ao-transmitir-audio.md) | Quem transmite áudio não ouve o áudio das outras telas | Aceito; restringido em 2026-09-20, ampliado em 2026-09-23 |
 | [0029](0029-link-profundo-espera-uma-pagina-https.md) | O link profundo espera uma página https; o esquema não basta | Aceito |
-| [0030](0030-preview-da-propria-tela-e-local.md) | O preview da própria tela é local, nunca pelo SFU | Aceito |
+| [0030](0030-preview-da-propria-tela-e-local.md) | O preview da própria tela é local, nunca pelo SFU | Aceito; emendado em 2026-12-13 (começa escondido) |
 | [0031](0031-navegacao-nao-assina-video.md) | Nenhum elemento de navegação assina vídeo | Aceito |
 | [0032](0032-a-escada-do-vp9-e-temporal.md) | A escada do VP9 é temporal (`L1T3`), não espacial | Aceito |
 | [0033](0033-o-pip-do-webview-sai.md) | O Picture-in-Picture do WebView sai; destacar é tudo ou nada | Aceito; gate substituído pelo 0034 |
