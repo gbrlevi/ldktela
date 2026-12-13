@@ -305,13 +305,15 @@ function People() {
   const publishing = useMediaStore((state) => state.publishing);
   const cameraOn = useMediaStore((state) => state.camera.publishing);
   const viewerIds = useMediaStore((state) => state.viewerIds);
+  const cameraViewerIds = useMediaStore((state) => state.cameraViewerIds);
   const publications = useMediaStore((state) => state.publications);
   const me = useSessionStore((state) => state.user?.discord_user_id ?? null);
 
   // As conexões de quem publica já foram descartadas na origem; o `ownerOf`
   // aqui é o que sobra de um `~pub` que tenha escapado, e o `Set` evita alguém
   // aparecer duas vezes por ter duas conexões (ADR-0027).
-  const watching = [...new Set(viewerIds.map(ownerOf))];
+  // Quem vê a tela ou a câmera: "vendo você" vale para as duas (ADR-0042).
+  const watching = [...new Set([...viewerIds, ...cameraViewerIds].map(ownerOf))];
 
   return (
     <Popover

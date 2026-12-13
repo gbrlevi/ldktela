@@ -1,6 +1,7 @@
 # ADR-0036 — Assinar uma tela é escolha de quem assiste
 
-- **Status:** Aceito, corrigido em 2026-09-21 (ver emenda ao fim)
+- **Status:** Aceito, corrigido em 2026-09-21 (ver emenda ao fim); o padrão "começa ligado" foi
+  substituído pelo [ADR-0041](0041-entrar-numa-tela-e-um-gesto.md)
 - **Data:** 2026-09-20
 - **Complementa o** [ADR-0031](0031-navegacao-nao-assina-video.md)
 

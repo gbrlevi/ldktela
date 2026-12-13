@@ -81,14 +81,16 @@ certas.
 | [0027](0027-publicador-e-um-segundo-participante.md) | Quem publica entra na sala como um segundo participante | Aceito |
 | [0028](0028-silenciar-telas-alheias-ao-transmitir-audio.md) | Quem transmite áudio não ouve o áudio das outras telas | Aceito; restringido em 2026-09-20, ampliado em 2026-09-23 |
 | [0029](0029-link-profundo-espera-uma-pagina-https.md) | O link profundo espera uma página https; o esquema não basta | Aceito |
-| [0030](0030-preview-da-propria-tela-e-local.md) | O preview da própria tela é local, nunca pelo SFU | Aceito |
+| [0030](0030-preview-da-propria-tela-e-local.md) | O preview da própria tela é local, nunca pelo SFU | Aceito; emendado em 2026-12-13 (começa escondido) |
 | [0031](0031-navegacao-nao-assina-video.md) | Nenhum elemento de navegação assina vídeo | Aceito |
 | [0032](0032-a-escada-do-vp9-e-temporal.md) | A escada do VP9 é temporal (`L1T3`), não espacial | Aceito |
 | [0033](0033-o-pip-do-webview-sai.md) | O Picture-in-Picture do WebView sai; destacar é tudo ou nada | Aceito; gate substituído pelo 0034 |
 | [0034](0034-destacar-e-um-popup-do-mesmo-documento.md) | Destacar tela é um popup do mesmo documento, não Document PiP | Aceito |
 | [0035](0035-a-instancia-serve-servidores-nomeados.md) | A instância hospedada serve os servidores que ela nomeia | Aceito |
-| [0036](0036-assinar-uma-tela-e-escolha-de-quem-assiste.md) | Assinar uma tela é escolha de quem assiste | Aceito; corrigido em 2026-09-21 |
+| [0036](0036-assinar-uma-tela-e-escolha-de-quem-assiste.md) | Assinar uma tela é escolha de quem assiste | Aceito; corrigido em 2026-09-21; padrão substituído pelo 0041 |
 | [0037](0037-o-bot-nao-anuncia-no-canal.md) | O bot não anuncia a transmissão no canal | Aceito |
 | [0038](0038-camera-e-uma-segunda-publicacao.md) | Câmera é uma segunda publicação, ao lado da tela | Aceito; substitui a rejeição de câmera do 0012 |
 | [0039](0039-a-camera-tem-dois-caminhos-de-captura.md) | A câmera tem dois caminhos de captura: Media Foundation e DirectShow | Aceito; altera a decisão 8 do 0038; emendado em 2026-09-27 |
 | [0040](0040-novidades-vem-do-release-e-aparecem-uma-vez.md) | As novidades vêm do release no GitHub e aparecem uma vez, depois de atualizar | Aceito |
+| [0041](0041-entrar-numa-tela-e-um-gesto.md) | Entrar numa tela é um gesto, não o padrão | Aceito; substitui o padrão do 0036 |
+| [0042](0042-quem-assiste-declara-o-que-assiste.md) | Quem assiste declara o que assiste, num atributo do LiveKit | Aceito; corrige a contagem do 0036 |

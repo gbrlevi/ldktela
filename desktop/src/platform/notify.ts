@@ -34,6 +34,27 @@ export function shouldNotify(options: {
   return !options.windowFocused;
 }
 
+/**
+ * Whether a share that just started deserves the in-app notice (ADR-0041).
+ *
+ * The counterpart of `shouldNotify`: with the window focused the system
+ * notification stays quiet, and since nobody joins a screen on their own any
+ * more, a share that starts while you watch something else would otherwise
+ * show up only as a `· 1 fora` in a header that hides itself. Screens only — a
+ * camera appears on the stage by itself, and that already says it.
+ */
+export function shouldToastShare(options: {
+  publisherId: string;
+  selfId: string | undefined;
+  windowFocused: boolean;
+  source: PublicationSource;
+}): boolean {
+  if (options.source !== 'screen' || !options.windowFocused) {
+    return false;
+  }
+  return options.selfId === undefined || options.publisherId !== options.selfId;
+}
+
 let permission: boolean | null = null;
 
 async function allowed(): Promise<boolean> {

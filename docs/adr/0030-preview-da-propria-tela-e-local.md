@@ -109,3 +109,19 @@ tráfego de IPC para uma imagem que vai ser desenhada e descartada.
 cobriria a pergunta "escolhi a janela certa?". Não cobre a segunda, que é "continua indo?"
 — e é essa que aparece depois de vinte minutos, quando a janela foi fechada, o jogo entrou
 em tela cheia exclusiva ou o capturador desistiu em silêncio.
+
+## Emenda de 2026-12-13 — o preview começa escondido
+
+O motivo 2 do contexto — no Discord a própria tela aparece como mais um ladrilho — deixou de
+valer como padrão. Quem compartilha já está olhando para o que compartilha, e o espelho dentro do
+aplicativo ocupava a janela com uma cópia do que já está no monitor. Desde o
+[ADR-0041](0041-entrar-numa-tela-e-um-gesto.md), ninguém entra sozinho na tela dos outros; pelo
+mesmo motivo, ninguém mais vê a própria sem pedir.
+
+**`showSelfPreview` começa desligado.** Ao começar a transmitir, a sala continua mostrando a lista
+de pessoas, com o painel de quem publica e o botão "Ver a minha própria tela"; no cromo, o mesmo
+botão liga o preview. A escolha vale enquanto o aplicativo estiver aberto. A preferência é uma só
+para tela e câmera, então a câmera também começa sem espelho.
+
+O resto do ADR não muda: o preview, quando ligado, vem do core e nunca do SFU, e desligado ele
+**para na origem**. Começar desligado é, de quebra, o caso mais barato.

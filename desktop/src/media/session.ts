@@ -12,7 +12,11 @@ import {
   type PublishPreset,
   type QualityChoice,
   shouldSilenceOtherScreens,
+  encodeWatching,
   useMediaStore,
+  watchedByDefault,
+  watchersOf,
+  WATCHING_ATTRIBUTE,
 } from '../store/media';
 import {
   ownerOfPublication,
@@ -119,6 +123,17 @@ export class MediaSession {
   private channelId: Snowflake | null = null;
   private sharing: ShareChoice | null = null;
   private readonly remotes = new Map<PublicationId, RemotePublication>();
+  /**
+   * O que este espectador escolheu, publicação por publicação (ADR-0041).
+   *
+   * Mora aqui, e não só no store, porque uma reconexão inteira esvazia o store
+   * — e quem estava assistindo uma tela não pode ser tirado dela por uma queda
+   * de rede. Morre com a transmissão: uma tela nova pede um "Entrar" novo, como
+   * no Discord.
+   */
+  private readonly choices = new Map<PublicationId, boolean>();
+  /** A última declaração de "estou assistindo" enviada à sala (ADR-0042). */
+  private declaredWatching: string | null = null;
   private statsTimer: ReturnType<typeof setInterval> | null = null;
   private rejoinTimer: ReturnType<typeof setTimeout> | null = null;
   private rejoinAttempt = 0;
@@ -249,6 +264,7 @@ export class MediaSession {
     this.clearRejoin();
     this.stopStatsSampling();
     this.channelId = null;
+    this.choices.clear();
     const room = this.room;
     this.room = null;
     this.detachAll();
@@ -475,7 +491,9 @@ export class MediaSession {
    */
   setPublicationSubscribed(id: PublicationId, subscribed: boolean): void {
     const store = useMediaStore.getState();
+    this.choices.set(id, subscribed);
     store.setSubscribed(id, subscribed);
+    this.declareWatching();
     const owner = ownerOfPublication(id);
     const source = sourceOfPublication(id);
     if (!subscribed) {
@@ -579,7 +597,9 @@ export class MediaSession {
     this.wire(room);
     this.room = room;
     try {
-      await room.connect(credentials.url, credentials.token);
+      // Nada é assinado sozinho (ADR-0041): cada publicação é anunciada e só
+      // passa a chegar quando quem assiste entra nela.
+      await room.connect(credentials.url, credentials.token, { autoSubscribe: false });
     } catch (error) {
       log.error('sala: LiveKit recusou a conexão', error, { url: credentials.url });
       this.room = null;
@@ -588,11 +608,17 @@ export class MediaSession {
     }
     log.info('sala: conectado ao LiveKit', { sala: credentials.room });
     store.setConnection('connected');
-    this.adoptExistingTracks(room);
+    // Uma sala nova não sabe de nada que declaramos na anterior.
+    this.declaredWatching = null;
+    this.announceExisting(room);
+    this.declareWatching();
     this.syncViewers();
   }
 
   private wire(room: Room): void {
+    room.on(RoomEvent.TrackPublished, (publication, participant) => {
+      this.announce(publication, participant);
+    });
     room.on(RoomEvent.TrackSubscribed, (_track, publication, participant) => {
       this.adoptPublication(publication, participant);
     });
@@ -609,15 +635,28 @@ export class MediaSession {
       // sozinho enquanto a tela segue.
       const source = sourceOfTrack(publication.source);
       if (source !== null && publication.source !== Track.Source.ScreenShareAudio) {
-        this.forget(publicationId(ownerOf(participant.identity), source));
+        const id = publicationId(ownerOf(participant.identity), source);
+        this.choices.delete(id);
+        this.forget(id);
+        this.declareWatching();
         this.syncViewers();
       }
     });
     room.on(RoomEvent.ParticipantConnected, () => {
       this.syncViewers();
     });
+    room.on(RoomEvent.ParticipantAttributesChanged, () => {
+      this.syncViewers();
+    });
     room.on(RoomEvent.ParticipantDisconnected, (participant) => {
-      this.forgetOwner(ownerOf(participant.identity));
+      const owner = ownerOf(participant.identity);
+      for (const id of [...this.choices.keys()]) {
+        if (ownerOfPublication(id) === owner) {
+          this.choices.delete(id);
+        }
+      }
+      this.forgetOwner(owner);
+      this.declareWatching();
       this.syncViewers();
     });
     room.on(RoomEvent.Reconnecting, () => {
@@ -643,12 +682,63 @@ export class MediaSession {
     });
   }
 
-  private adoptExistingTracks(room: Room): void {
+  /** O que já estava no ar quando chegamos, ou quando voltamos de uma queda. */
+  private announceExisting(room: Room): void {
     for (const participant of room.remoteParticipants.values()) {
       for (const publication of participant.trackPublications.values()) {
-        this.adoptPublication(publication, participant);
+        this.announce(publication, participant);
       }
     }
+  }
+
+  /**
+   * Uma publicação está no ar: registra e assina só se for para assinar
+   * (ADR-0041).
+   *
+   * A escolha vale para a fonte inteira — o áudio de uma tela segue a imagem
+   * dela, inclusive quando é publicado depois de já se estar assistindo.
+   */
+  private announce(publication: RemoteTrackPublication, participant: RemoteParticipant): void {
+    if (this.isOurOwnPublisher(participant.identity)) {
+      return;
+    }
+    const source = sourceOfTrack(publication.source);
+    if (source === null) {
+      return;
+    }
+    const id = publicationId(ownerOf(participant.identity), source);
+    const store = useMediaStore.getState();
+    const wanted =
+      store.publications[id]?.subscribed ?? this.choices.get(id) ?? watchedByDefault(source);
+    store.announce(id, wanted);
+    if (wanted) {
+      publication.setSubscribed(true);
+    }
+    this.declareWatching();
+  }
+
+  /**
+   * Diz à sala em que publicações este espectador entrou (ADR-0042).
+   *
+   * É a única fonte de "quem está vendo a sua tela": o SFU sabe quem assina o
+   * quê, mas não conta isso a quem publica. Só é reenviada quando muda.
+   */
+  private declareWatching(): void {
+    const room = this.room;
+    if (room === null || useMediaStore.getState().connection !== 'connected') {
+      return;
+    }
+    const value = encodeWatching(useMediaStore.getState().publications);
+    if (value === this.declaredWatching) {
+      return;
+    }
+    this.declaredWatching = value;
+    room.localParticipant.setAttributes({ [WATCHING_ATTRIBUTE]: value }).catch((error: unknown) => {
+      // Um servidor antigo, que ainda não concede a permissão, recusa. A
+      // contagem fica incompleta; assistir continua funcionando.
+      log.warn('sala: não consegui declarar o que assisto', { error: describeError(error) });
+      this.declaredWatching = null;
+    });
   }
 
   /** Our own publishing connection, which is a remote participant to this one. */
@@ -765,27 +855,19 @@ export class MediaSession {
   }
 
   /**
-   * Who is watching.
-   *
-   * Publishing connections are skipped: they are not people, and counting them
-   * would make every publisher show up as one of their own viewers.
+   * Who is watching each of our publications, per what every viewer declares
+   * (ADR-0042). Being in the media room is no longer watching: nobody joins a
+   * screen on their own any more (ADR-0041).
    */
   private syncViewers(): void {
     const room = this.room;
     if (room === null) {
-      useMediaStore.getState().setViewerIds([]);
+      useMediaStore.getState().setViewerIds([], []);
       return;
     }
-    const viewers: string[] = [];
-    for (const participant of room.remoteParticipants.values()) {
-      if (participant.identity.endsWith(PUBLISHER_SUFFIX)) {
-        continue;
-      }
-      if (participant.getTrackPublication(Track.Source.ScreenShare) === undefined) {
-        viewers.push(participant.identity);
-      }
-    }
-    useMediaStore.getState().setViewerIds(viewers);
+    const me = useSessionStore.getState().user?.id;
+    const viewers = watchersOf(room.remoteParticipants.values(), me);
+    useMediaStore.getState().setViewerIds(viewers.screen, viewers.camera);
   }
 
   private startStatsSampling(): void {

@@ -7,7 +7,12 @@ import {
   SELF_OWNER,
   shouldSilenceOtherScreens,
   useMediaStore,
+  encodeWatching,
   visibleTiles,
+  watchedByDefault,
+  watchersOf,
+  WATCHING_ATTRIBUTE,
+  withAnnounced,
   withoutTrack,
   withTrack,
 } from './media';
@@ -117,8 +122,45 @@ describe('entrar e sair de uma tela (issue #6)', () => {
     expect(state.publications[ANA]).toBeUndefined();
   });
 
-  it('começa assinada: sair é uma escolha, e não o padrão', () => {
-    expect(withTrack(fresh(), ANA, 'video').publications[ANA]?.subscribed).toBe(true);
+  it('uma trilha que chega mantém a escolha já feita sobre a publicação', () => {
+    const state = withTrack(withAnnounced(fresh(), ANA, true), ANA, 'video');
+    expect(state.publications[ANA]?.subscribed).toBe(true);
+    expect(state.publications[ANA]?.hasVideo).toBe(true);
+  });
+});
+
+describe('ninguém entra sozinho numa tela (ADR-0041)', () => {
+  it('uma tela que começa não é assistida até a pessoa entrar', () => {
+    expect(watchedByDefault('screen')).toBe(false);
+  });
+
+  it('a câmera continua aparecendo sozinha, como no Discord', () => {
+    expect(watchedByDefault('camera')).toBe(true);
+  });
+
+  it('a tela anunciada fica fora do palco e oferece o botão de entrar', () => {
+    const state = withAnnounced(fresh(), ANA, watchedByDefault('screen'));
+    expect(state.publications[ANA]?.subscribed).toBe(false);
+    expect(state.publications[ANA]?.hasVideo).toBe(false);
+    expect(visibleTiles(state.publicationOrder, state.publications, NOTHING_MINE, false)).toEqual(
+      [],
+    );
+    expect(leftPublicationIds(state)).toEqual([ANA]);
+  });
+
+  it('entrar põe a tela no palco', () => {
+    let state = withAnnounced(fresh(), ANA, false);
+    state = enteredScreen(state, ANA);
+    state = withTrack(state, ANA, 'video');
+    expect(visibleTiles(state.publicationOrder, state.publications, NOTHING_MINE, false)).toEqual([
+      ANA,
+    ]);
+  });
+
+  it('anunciar de novo não desfaz a escolha de quem já entrou', () => {
+    let state = withAnnounced(fresh(), ANA, false);
+    state = enteredScreen(state, ANA);
+    expect(withAnnounced(state, ANA, false)).toBe(state);
   });
 });
 
@@ -444,5 +486,50 @@ describe('câmera ao lado da tela (ADR-0038)', () => {
 
     store.setPublishing(true, true, 'excluding_discord');
     expect(shouldSilenceOtherScreens(useMediaStore.getState())).toBe(true);
+  });
+});
+
+describe('quem está vendo a sua tela (ADR-0042)', () => {
+  const EU = 'eu';
+  function quem(
+    identity: string,
+    watching?: string,
+  ): { identity: string; attributes: Record<string, string> } {
+    return {
+      identity,
+      attributes: watching === undefined ? {} : { [WATCHING_ATTRIBUTE]: watching },
+    };
+  }
+
+  it('conta só quem entrou na tela, e não quem está na sala', () => {
+    const viewers = watchersOf([quem('ana', 'eu:screen'), quem('bia', ''), quem('bruno')], EU);
+    expect(viewers.screen).toEqual(['ana']);
+    expect(viewers.camera).toEqual([]);
+  });
+
+  it('separa quem vê a câmera de quem vê a tela', () => {
+    const viewers = watchersOf([quem('ana', 'eu:camera'), quem('bia', 'eu:camera,eu:screen')], EU);
+    expect(viewers.screen).toEqual(['bia']);
+    expect(viewers.camera).toEqual(['ana', 'bia']);
+  });
+
+  it('não conta quem assiste a tela de outra pessoa', () => {
+    expect(watchersOf([quem('ana', 'bruno:screen')], EU).screen).toEqual([]);
+  });
+
+  it('ignora conexões de publicação, que não são gente', () => {
+    expect(watchersOf([quem('ana~pub', 'eu:screen')], EU).screen).toEqual([]);
+  });
+
+  it('sem saber quem sou, não há o que contar', () => {
+    expect(watchersOf([quem('ana', 'eu:screen')], undefined).screen).toEqual([]);
+  });
+
+  it('declara só as publicações em que entrou, em ordem estável', () => {
+    let state = withAnnounced(fresh(), BIA, false);
+    state = withAnnounced(state, ANA_CAM, true);
+    state = withAnnounced(state, ANA, false);
+    state = enteredScreen(state, ANA);
+    expect(encodeWatching(state.publications)).toBe(`${ANA_CAM},${ANA}`);
   });
 });

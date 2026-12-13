@@ -6,6 +6,12 @@ function fresh() {
   return useUiStore.getState();
 }
 
+describe('a própria tela (emenda de 2026-12-13 ao ADR-0030)', () => {
+  it('começa escondida: só aparece quando a pessoa pede para ver', () => {
+    expect(useUiStore.getInitialState().showSelfPreview).toBe(false);
+  });
+});
+
 describe('avisos', () => {
   it('não repete a mesma mensagem duas vezes', () => {
     // Uma queda de mídia chega por mais de um caminho — o evento do core e o
