@@ -36,6 +36,12 @@ tauri-plugin-global-shortcut = "2"
 # sem dependencia transitiva; a alternativa era mandar RGBA cru pelo IPC, 25x
 # maior por quadro.
 jpeg-encoder = "0.6"
+# Uma instancia so. Fechar a janela esconde na bandeja (RF-26), e abrir de novo
+# pelo atalho ou pelo menu Iniciar subia um segundo processo inteiro: outra
+# bandeja, outra conexao de sala com a mesma identidade, que derruba a primeira
+# (DUPLICATE_IDENTITY). Plugin oficial do Tauri; a alternativa era escrever o
+# mutex nomeado e o aviso entre processos a mao.
+tauri-plugin-single-instance = "2.4.5"
 
 # O backend do cofre e por plataforma: com `windows-native` sozinho, em Linux o
 # keyring cai no store mock, em memoria, e o token some a cada execucao.
