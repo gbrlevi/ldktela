@@ -174,6 +174,12 @@ interface MediaStore extends MediaState {
   setCameraPublishing: (device: { id: string; name: string } | null) => void;
   setCameraStarting: (starting: boolean) => void;
   setCameraStats: (stats: PublisherStats | null) => void;
+  /**
+   * Uma publicação entrou no ar na sala, antes de qualquer trilha chegar
+   * (ADR-0041). Cria o registro com a escolha de assinatura dada; um registro
+   * que já existe fica como está.
+   */
+  announce: (id: PublicationId, subscribed: boolean) => void;
   addTrack: (id: PublicationId, kind: 'video' | 'audio') => void;
   removeTrack: (id: PublicationId, kind: 'video' | 'audio') => void;
   setVolume: (id: PublicationId, volume: number) => void;
@@ -227,6 +233,43 @@ function blank(id: PublicationId): PublicationState {
     volume: DEFAULT_VOLUME,
     quality: 'auto',
     subscribed: true,
+  };
+}
+
+/**
+ * Se uma publicação que acabou de entrar no ar começa assistida (ADR-0041).
+ *
+ * Tela não: ela pode trazer som, e ser jogado dentro da transmissão de alguém
+ * — com o áudio dela tocando — só por estar na sala é exatamente o desconforto
+ * que o Discord evita com o "Assistir transmissão". Quem quer ver entra.
+ *
+ * Câmera sim: não tem áudio (ADR-0038), e no Discord a câmera de quem está na
+ * chamada aparece sozinha.
+ */
+export function watchedByDefault(source: PublicationSource): boolean {
+  return source === 'camera';
+}
+
+/**
+ * Registra uma publicação que está no ar sem trilha nenhuma ainda (ADR-0041).
+ *
+ * Sem assinatura automática, as trilhas só chegam depois de se entrar; até lá
+ * é este registro que põe o botão "Entrar" na lista de pessoas.
+ */
+export function withAnnounced(
+  state: MediaState,
+  id: PublicationId,
+  subscribed: boolean,
+): MediaState {
+  if (state.publications[id] !== undefined) {
+    return state;
+  }
+  return {
+    ...state,
+    publications: { ...state.publications, [id]: { ...blank(id), subscribed } },
+    publicationOrder: state.publicationOrder.includes(id)
+      ? state.publicationOrder
+      : [...state.publicationOrder, id],
   };
 }
 
@@ -352,6 +395,9 @@ export const useMediaStore = create<MediaStore>()((set) => ({
   },
   setCameraStats: (stats) => {
     set((state) => ({ camera: { ...state.camera, stats } }));
+  },
+  announce: (id, subscribed) => {
+    set((state) => withAnnounced(state, id, subscribed));
   },
   addTrack: (id, kind) => {
     set((state) => withTrack(state, id, kind));

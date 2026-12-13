@@ -13,6 +13,7 @@ import {
   type QualityChoice,
   shouldSilenceOtherScreens,
   useMediaStore,
+  watchedByDefault,
 } from '../store/media';
 import {
   ownerOfPublication,
@@ -119,6 +120,15 @@ export class MediaSession {
   private channelId: Snowflake | null = null;
   private sharing: ShareChoice | null = null;
   private readonly remotes = new Map<PublicationId, RemotePublication>();
+  /**
+   * O que este espectador escolheu, publicação por publicação (ADR-0041).
+   *
+   * Mora aqui, e não só no store, porque uma reconexão inteira esvazia o store
+   * — e quem estava assistindo uma tela não pode ser tirado dela por uma queda
+   * de rede. Morre com a transmissão: uma tela nova pede um "Entrar" novo, como
+   * no Discord.
+   */
+  private readonly choices = new Map<PublicationId, boolean>();
   private statsTimer: ReturnType<typeof setInterval> | null = null;
   private rejoinTimer: ReturnType<typeof setTimeout> | null = null;
   private rejoinAttempt = 0;
@@ -249,6 +259,7 @@ export class MediaSession {
     this.clearRejoin();
     this.stopStatsSampling();
     this.channelId = null;
+    this.choices.clear();
     const room = this.room;
     this.room = null;
     this.detachAll();
@@ -475,6 +486,7 @@ export class MediaSession {
    */
   setPublicationSubscribed(id: PublicationId, subscribed: boolean): void {
     const store = useMediaStore.getState();
+    this.choices.set(id, subscribed);
     store.setSubscribed(id, subscribed);
     const owner = ownerOfPublication(id);
     const source = sourceOfPublication(id);
@@ -579,7 +591,9 @@ export class MediaSession {
     this.wire(room);
     this.room = room;
     try {
-      await room.connect(credentials.url, credentials.token);
+      // Nada é assinado sozinho (ADR-0041): cada publicação é anunciada e só
+      // passa a chegar quando quem assiste entra nela.
+      await room.connect(credentials.url, credentials.token, { autoSubscribe: false });
     } catch (error) {
       log.error('sala: LiveKit recusou a conexão', error, { url: credentials.url });
       this.room = null;
@@ -588,11 +602,14 @@ export class MediaSession {
     }
     log.info('sala: conectado ao LiveKit', { sala: credentials.room });
     store.setConnection('connected');
-    this.adoptExistingTracks(room);
+    this.announceExisting(room);
     this.syncViewers();
   }
 
   private wire(room: Room): void {
+    room.on(RoomEvent.TrackPublished, (publication, participant) => {
+      this.announce(publication, participant);
+    });
     room.on(RoomEvent.TrackSubscribed, (_track, publication, participant) => {
       this.adoptPublication(publication, participant);
     });
@@ -609,7 +626,9 @@ export class MediaSession {
       // sozinho enquanto a tela segue.
       const source = sourceOfTrack(publication.source);
       if (source !== null && publication.source !== Track.Source.ScreenShareAudio) {
-        this.forget(publicationId(ownerOf(participant.identity), source));
+        const id = publicationId(ownerOf(participant.identity), source);
+        this.choices.delete(id);
+        this.forget(id);
         this.syncViewers();
       }
     });
@@ -617,7 +636,13 @@ export class MediaSession {
       this.syncViewers();
     });
     room.on(RoomEvent.ParticipantDisconnected, (participant) => {
-      this.forgetOwner(ownerOf(participant.identity));
+      const owner = ownerOf(participant.identity);
+      for (const id of [...this.choices.keys()]) {
+        if (ownerOfPublication(id) === owner) {
+          this.choices.delete(id);
+        }
+      }
+      this.forgetOwner(owner);
       this.syncViewers();
     });
     room.on(RoomEvent.Reconnecting, () => {
@@ -643,11 +668,37 @@ export class MediaSession {
     });
   }
 
-  private adoptExistingTracks(room: Room): void {
+  /** O que já estava no ar quando chegamos, ou quando voltamos de uma queda. */
+  private announceExisting(room: Room): void {
     for (const participant of room.remoteParticipants.values()) {
       for (const publication of participant.trackPublications.values()) {
-        this.adoptPublication(publication, participant);
+        this.announce(publication, participant);
       }
+    }
+  }
+
+  /**
+   * Uma publicação está no ar: registra e assina só se for para assinar
+   * (ADR-0041).
+   *
+   * A escolha vale para a fonte inteira — o áudio de uma tela segue a imagem
+   * dela, inclusive quando é publicado depois de já se estar assistindo.
+   */
+  private announce(publication: RemoteTrackPublication, participant: RemoteParticipant): void {
+    if (this.isOurOwnPublisher(participant.identity)) {
+      return;
+    }
+    const source = sourceOfTrack(publication.source);
+    if (source === null) {
+      return;
+    }
+    const id = publicationId(ownerOf(participant.identity), source);
+    const store = useMediaStore.getState();
+    const wanted =
+      store.publications[id]?.subscribed ?? this.choices.get(id) ?? watchedByDefault(source);
+    store.announce(id, wanted);
+    if (wanted) {
+      publication.setSubscribed(true);
     }
   }
 

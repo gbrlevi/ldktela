@@ -8,6 +8,8 @@ import {
   shouldSilenceOtherScreens,
   useMediaStore,
   visibleTiles,
+  watchedByDefault,
+  withAnnounced,
   withoutTrack,
   withTrack,
 } from './media';
@@ -117,8 +119,45 @@ describe('entrar e sair de uma tela (issue #6)', () => {
     expect(state.publications[ANA]).toBeUndefined();
   });
 
-  it('começa assinada: sair é uma escolha, e não o padrão', () => {
-    expect(withTrack(fresh(), ANA, 'video').publications[ANA]?.subscribed).toBe(true);
+  it('uma trilha que chega mantém a escolha já feita sobre a publicação', () => {
+    const state = withTrack(withAnnounced(fresh(), ANA, true), ANA, 'video');
+    expect(state.publications[ANA]?.subscribed).toBe(true);
+    expect(state.publications[ANA]?.hasVideo).toBe(true);
+  });
+});
+
+describe('ninguém entra sozinho numa tela (ADR-0041)', () => {
+  it('uma tela que começa não é assistida até a pessoa entrar', () => {
+    expect(watchedByDefault('screen')).toBe(false);
+  });
+
+  it('a câmera continua aparecendo sozinha, como no Discord', () => {
+    expect(watchedByDefault('camera')).toBe(true);
+  });
+
+  it('a tela anunciada fica fora do palco e oferece o botão de entrar', () => {
+    const state = withAnnounced(fresh(), ANA, watchedByDefault('screen'));
+    expect(state.publications[ANA]?.subscribed).toBe(false);
+    expect(state.publications[ANA]?.hasVideo).toBe(false);
+    expect(visibleTiles(state.publicationOrder, state.publications, NOTHING_MINE, false)).toEqual(
+      [],
+    );
+    expect(leftPublicationIds(state)).toEqual([ANA]);
+  });
+
+  it('entrar põe a tela no palco', () => {
+    let state = withAnnounced(fresh(), ANA, false);
+    state = enteredScreen(state, ANA);
+    state = withTrack(state, ANA, 'video');
+    expect(visibleTiles(state.publicationOrder, state.publications, NOTHING_MINE, false)).toEqual([
+      ANA,
+    ]);
+  });
+
+  it('anunciar de novo não desfaz a escolha de quem já entrou', () => {
+    let state = withAnnounced(fresh(), ANA, false);
+    state = enteredScreen(state, ANA);
+    expect(withAnnounced(state, ANA, false)).toBe(state);
   });
 });
 
