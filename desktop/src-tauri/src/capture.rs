@@ -159,6 +159,23 @@ pub struct Capture {
 }
 
 impl Capture {
+    /// O caminho de GPU tem o proprio laco, e se para e se conta do mesmo jeito
+    /// (ADR-0043).
+    #[cfg(target_os = "windows")]
+    pub(crate) fn from_parts(
+        stop: Arc<AtomicBool>,
+        thread: JoinHandle<()>,
+        produced: Arc<AtomicU64>,
+        delivered: Arc<AtomicU64>,
+    ) -> Self {
+        Self {
+            stop,
+            thread: Some(thread),
+            produced,
+            delivered,
+        }
+    }
+
     pub fn produced_frames(&self) -> u64 {
         self.produced.load(Ordering::Relaxed)
     }

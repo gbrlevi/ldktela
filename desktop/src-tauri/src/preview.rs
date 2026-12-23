@@ -191,6 +191,31 @@ impl Tap {
     }
 }
 
+/// O mesmo ramo para quem reduz na placa de video (ADR-0043).
+///
+/// Em duas metades porque la o quadro pedido agora so chega no tique seguinte.
+#[cfg(target_os = "windows")]
+impl Tap {
+    pub fn due(&self) -> bool {
+        self.control.enabled() && Instant::now() >= self.next
+    }
+
+    /// Gasta a vez deste quadro e diz o tamanho e a qualidade que ele deve ter.
+    pub fn claim(&mut self, source: Size) -> (Size, u8) {
+        self.next = Instant::now() + self.control.period();
+        (fit(source, self.control.ceiling()), self.control.quality())
+    }
+
+    pub fn send(&mut self, size: Size, pixels: Vec<u8>, quality: u8) {
+        let _ = self.tx.try_send(Raw {
+            width: size.width,
+            height: size.height,
+            pixels,
+            quality,
+        });
+    }
+}
+
 /// O lado que fica com quem iniciou o compartilhamento.
 pub struct Preview {
     control: Arc<Control>,

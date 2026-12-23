@@ -24,9 +24,19 @@ export interface ShareSource {
 /** Which of the two capture modes the core actually got (RF-30). */
 export type AudioMode = 'excluding_discord' | 'only_window' | 'whole_system';
 
+/** Which encoder the core got, and why it is not the one asked for (ADR-0043). */
+export interface EncoderReport {
+  hardware: boolean;
+  /** What Windows calls it; `null` on the software path. */
+  name: string | null;
+  /** Set when the graphics card was asked for and could not. The share is up. */
+  fallback: string | null;
+}
+
 export interface StartedShare {
   /** `null` when sharing without audio. */
   audio: AudioMode | null;
+  encoder: EncoderReport;
 }
 
 export interface StartShareRequest {
@@ -36,6 +46,7 @@ export interface StartShareRequest {
   kind: SourceKind;
   preset: PublishPreset;
   audio: boolean;
+  hardware: boolean;
 }
 
 export function listShareSources(): Promise<ShareSource[]> {
@@ -92,6 +103,7 @@ export function startNativeShare(request: StartShareRequest): Promise<StartedSha
       kind: request.kind,
       preset: request.preset,
       audio: request.audio,
+      hardware: request.hardware,
     },
   });
 }

@@ -341,11 +341,26 @@ export class MediaSession {
         kind: choice.kind,
         preset,
         audio: choice.audio,
+        hardware: store.shareHardware,
       });
       this.sharing = choice;
       store.setPublishing(true, started.audio !== null, started.audio, choice.title);
       setTraySharing(true, choice.title);
-      log.info('compartilhamento: no ar', { audio: started.audio, fonte: choice.title });
+      log.info('compartilhamento: no ar', {
+        audio: started.audio,
+        fonte: choice.title,
+        encoder: started.encoder,
+      });
+      if (started.encoder.fallback !== null) {
+        // Dito, e não escondido: quem escolheu a placa de vídeo para poupar o
+        // jogo precisa saber que o processador é quem está pagando.
+        useUiStore
+          .getState()
+          .toast(
+            'warning',
+            `Codificando no processador: a placa de vídeo não pôde (${started.encoder.fallback}).`,
+          );
+      }
       if (started.audio === 'whole_system') {
         log.warn('compartilhamento: sem Discord para excluir, indo o sistema inteiro');
       }
@@ -943,6 +958,7 @@ interface NativeStats {
   width: number;
   height: number;
   hardware_encoder: boolean;
+  encoder: string | null;
   limited_by: string;
   transport: string;
   rtt_ms: number;
@@ -964,6 +980,7 @@ async function readStats(command: 'share_stats' | 'camera_stats'): Promise<Publi
       width: stats.width,
       height: stats.height,
       hardwareEncoder: stats.hardware_encoder,
+      encoder: stats.encoder,
       limitedBy: stats.limited_by,
       transport: stats.transport,
       rttMs: stats.rtt_ms,

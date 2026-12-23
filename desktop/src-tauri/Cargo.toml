@@ -54,7 +54,22 @@ keyring = { version = "3", features = ["windows-native"] }
 # ele precisa ser dependencia direta e nao so reexport de `windows::core`.
 windows-core = "0.61"
 windows = { version = "0.61", features = [
+    "Foundation",
     "Win32_Foundation",
+    # Caminho de GPU (ADR-0043): Windows.Graphics.Capture entrega a textura,
+    # Direct3D 11 converte e o Media Foundation (acima) codifica. So bindings do
+    # mesmo crate: nenhuma dependencia nova.
+    "Graphics",
+    "Graphics_Capture",
+    "Graphics_DirectX",
+    "Graphics_DirectX_Direct3D11",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_System_WinRT",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_System_WinRT_Graphics_Capture",
     "Win32_Media_Audio",
     # Camera (ADR-0038): o binding do libwebrtc traz capturador de tela e nao de
     # camera, entao a enumeracao e o laco de leitura sao nossos.

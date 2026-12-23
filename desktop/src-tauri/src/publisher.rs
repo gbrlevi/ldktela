@@ -9,11 +9,12 @@
 //! The connection exists only while sharing. An idle app holds no media
 //! connection at all (RNF-03).
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use livekit::id::TrackSid;
-use livekit::options::{TrackPublishOptions, VideoCodec, VideoEncoding};
+use livekit::options::{TrackPublishOptions, VideoCodec, VideoEncoderBackend, VideoEncoding};
 use livekit::track::{LocalAudioTrack, LocalTrack, LocalVideoTrack, TrackSource};
 use livekit::webrtc::audio_source::native::NativeAudioSource;
 use livekit::webrtc::audio_source::AudioSourceOptions;
@@ -80,12 +81,26 @@ impl Preset {
     }
 }
 
+/// Who turns the screen into a bitstream (ADR-0043).
+///
+/// Decided before publishing, because the codec is part of the publication.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScreenEncoder {
+    /// libwebrtc, on the CPU: VP9 with the temporal ladder of ADR-0032.
+    Software,
+    /// The graphics card, before the frame gets here: H.264, a single layer.
+    Hardware,
+}
+
 /// One spatial layer, three temporal ones (ADR-0032).
 ///
 /// Not a tuning knob: it is the only shape of VP9 ladder this stack actually
 /// delivers. See the comment at the publish call, and the sweep that measured
 /// the alternatives.
 const SCALABILITY_MODE: &str = "L1T3";
+
+/// How often `screen_demand` looks. Whoever joins waits at most this long more.
+const DEMAND_EVERY: Duration = Duration::from_millis(200);
 
 /// Opus runs at 48 kHz; asking the capture for anything else only inserts a
 /// resampler between the sound card and the encoder.
@@ -112,6 +127,8 @@ pub struct PublisherStats {
     /// difference between a core of CPU and almost none, and until the move to
     /// the core it was not even observable.
     pub hardware_encoder: bool,
+    /// What Windows calls the encoder in use, on the GPU path (ADR-0043).
+    pub encoder: Option<String>,
     /// `none`, `cpu`, `bandwidth` or `other` — the encoder itself saying why it
     /// is holding back. It is the difference between "the network cannot" and
     /// "this machine cannot", which produce the same low frame rate on screen.
@@ -248,6 +265,7 @@ impl Source {
 #[derive(Default)]
 struct Published {
     video: Option<TrackSid>,
+    track: Option<LocalVideoTrack>,
     audio: Option<TrackSid>,
 }
 
@@ -322,29 +340,51 @@ impl Publisher {
     pub async fn publish_screen(
         &self,
         preset: Preset,
+        encoder: ScreenEncoder,
         with_audio: bool,
     ) -> Result<(NativeVideoSource, Option<NativeAudioSource>), PublishError> {
         let ceiling = preset.ceiling();
-        let video = NativeVideoSource::new(
-            VideoResolution {
-                width: ceiling.width,
-                height: ceiling.height,
-            },
+        let resolution = VideoResolution {
+            width: ceiling.width,
+            height: ceiling.height,
+        };
+        let video = match encoder {
             // is_screencast: muda a sintonia do encoder e desliga heuristicas de
             // camera. Sem isso, texto parado fica borrado.
-            true,
-        );
+            ScreenEncoder::Software => NativeVideoSource::new(resolution, true),
+            ScreenEncoder::Hardware => NativeVideoSource::new_encoded(resolution),
+        };
         let track =
             LocalVideoTrack::create_video_track("screen", RtcVideoSource::Native(video.clone()));
+        let (video_codec, video_encoder, scalability_mode, degradation_preference) = match encoder {
+            ScreenEncoder::Software => (
+                VideoCodec::VP9,
+                VideoEncoderBackend::Auto,
+                Some(SCALABILITY_MODE.to_owned()),
+                // O SDK usa MaintainResolution para tela, presumindo planilha.
+                // Aqui e jogo: movimento importa mais que nitidez, e a escolha
+                // veio junto do codigo que saiu do WebView.
+                DegradationPreference::MaintainFramerate,
+            ),
+            ScreenEncoder::Hardware => (
+                VideoCodec::H264,
+                VideoEncoderBackend::PreEncoded,
+                None,
+                // O quadro ja chega pronto: nao ha o que o libwebrtc reduzir. Quem
+                // responde a rede e o bitrate, no laco da GPU.
+                DegradationPreference::MaintainFramerateAndResolution,
+            ),
+        };
 
         let publication = self
             .room
             .local_participant()
             .publish_track(
-                LocalTrack::Video(track),
+                LocalTrack::Video(track.clone()),
                 TrackPublishOptions {
                     source: TrackSource::Screenshare,
-                    video_codec: VideoCodec::VP9,
+                    video_codec,
+                    video_encoder,
                     // Uma unica camada espacial, tres temporais (ADR-0032).
                     //
                     // As outras duas formas de pedir uma escada ao VP9 estao
@@ -360,15 +400,12 @@ impl Publisher {
                     // `L1T3` chega aos 60 fps e ainda deixa o SFU cortar a
                     // metade ou um quarto do relogio para quem nao aguenta.
                     simulcast: false,
-                    scalability_mode: Some(SCALABILITY_MODE.to_owned()),
+                    scalability_mode,
                     video_encoding: Some(VideoEncoding {
                         max_bitrate: preset.max_bitrate(),
                         max_framerate: f64::from(preset.fps()),
                     }),
-                    // O SDK usa MaintainResolution para tela, presumindo planilha.
-                    // Aqui e jogo: movimento importa mais que nitidez, e a escolha
-                    // veio junto do codigo que saiu do WebView.
-                    degradation_preference: Some(DegradationPreference::MaintainFramerate),
+                    degradation_preference: Some(degradation_preference),
                     stream: Source::Screen.stream().to_owned(),
                     ..Default::default()
                 },
@@ -377,6 +414,7 @@ impl Publisher {
             .map_err(|error| PublishError::Publish(error.to_string()))?;
         if let Ok(mut held) = self.screen.lock() {
             held.video = Some(publication.sid());
+            held.track = Some(track);
         }
 
         let audio = if with_audio {
@@ -424,6 +462,31 @@ impl Publisher {
         };
 
         Ok((video, audio))
+    }
+
+    /// Whether the SFU currently wants the screen, kept up to date (ADR-0043).
+    ///
+    /// No caminho de software o `dynacast` para o encoder sozinho. No de GPU o
+    /// encoder e nosso e o libwebrtc nao avisa ninguem: aceita o quadro pronto e
+    /// joga fora. Isto le a mesma chave que ele le.
+    pub fn screen_demand(&self) -> Arc<AtomicBool> {
+        let wanted = Arc::new(AtomicBool::new(true));
+        let track = self.screen.lock().ok().and_then(|held| held.track.clone());
+        if let Some(track) = track {
+            // Fraca: quando a captura que olha para isto acabar, a tarefa acaba.
+            let watched = Arc::downgrade(&wanted);
+            tokio::spawn(async move {
+                while let Some(wanted) = watched.upgrade() {
+                    let layers = track.publishing_layers();
+                    // Vazio e "ainda nao sei", e nao "ninguem quer".
+                    let active = layers.is_empty() || layers.iter().any(|layer| layer.active);
+                    wanted.store(active, Ordering::Relaxed);
+                    drop(wanted);
+                    tokio::time::sleep(DEMAND_EVERY).await;
+                }
+            });
+        }
+        wanted
     }
 
     /// Publishes the camera (ADR-0038). Nunca carrega audio: a voz e do Discord.
@@ -490,7 +553,10 @@ impl Publisher {
             Source::Camera => &self.camera,
         };
         let sids = match slot.lock() {
-            Ok(mut held) => (held.video.take(), held.audio.take()),
+            Ok(mut held) => {
+                held.track = None;
+                (held.video.take(), held.audio.take())
+            }
             Err(_) => (None, None),
         };
         for sid in [sids.0, sids.1].into_iter().flatten() {
@@ -563,6 +629,7 @@ impl Publisher {
             width: widest.outbound.frame_width,
             height: widest.outbound.frame_height,
             hardware_encoder: widest.outbound.power_efficient_encoder,
+            encoder: None,
             limited_by: match widest.outbound.quality_limitation_reason {
                 QualityLimitationReason::None => "none",
                 QualityLimitationReason::Cpu => "cpu",
@@ -595,7 +662,6 @@ impl Publisher {
 mod tests {
     use super::*;
     use crate::capture::{self, SourceKind};
-    use std::time::Duration;
 
     /// O SFU de desenvolvimento, e o padrao de todos os testes daqui.
     ///
@@ -697,7 +763,7 @@ mod tests {
         .await
         .expect("o publicador deve conectar");
         let (video_sink, _) = publisher
-            .publish_screen(preset, false)
+            .publish_screen(preset, ScreenEncoder::Software, false)
             .await
             .expect("a tela deve publicar");
 
@@ -818,7 +884,7 @@ mod tests {
         .await
         .expect("o publicador deve conectar");
         let (video_sink, _) = publisher
-            .publish_screen(preset, false)
+            .publish_screen(preset, ScreenEncoder::Software, false)
             .await
             .expect("a tela deve publicar");
 

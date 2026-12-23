@@ -44,6 +44,8 @@ export interface PublisherStats {
   /** Whether libwebrtc picked a hardware encoder. Only observable since
       publishing moved to the core (ADR-0026). */
   hardwareEncoder: boolean;
+  /** What Windows calls the encoder in use, on the GPU path (ADR-0043). */
+  encoder: string | null;
   /** `none`, `cpu`, `bandwidth` ou `other`: o encoder dizendo por que se segura.
       Sem isso, rede congestionada e CPU insuficiente são indistinguíveis. */
   limitedBy: string;
@@ -136,6 +138,13 @@ export interface MediaState {
    * mandaria áudio que a pessoa já tinha decidido não mandar.
    */
   shareAudio: boolean;
+  /**
+   * Whether the next share tries the graphics card's encoder (ADR-0043).
+   *
+   * Desligar manda direto para o VP9 no processador — e é também como se compara
+   * um com o outro na mesma máquina. Dura a sessão, como o som.
+   */
+  shareHardware: boolean;
   /** A câmera é uma publicação à parte, com estado próprio (ADR-0038). */
   camera: CameraShare;
   /** Publications being received, by publication id (RF-31, ADR-0038). */
@@ -176,6 +185,7 @@ interface MediaStore extends MediaState {
   setStarting: (starting: boolean) => void;
   setPublishPreset: (preset: PublishPreset) => void;
   setShareAudio: (shareAudio: boolean) => void;
+  setShareHardware: (shareHardware: boolean) => void;
   /** A câmera entrou ou saiu do ar. `null` no dispositivo é parar. */
   setCameraPublishing: (device: { id: string; name: string } | null) => void;
   setCameraStarting: (starting: boolean) => void;
@@ -219,6 +229,7 @@ const INITIAL: MediaState = {
   audioMode: null,
   publishPreset: '1080p60',
   shareAudio: true,
+  shareHardware: true,
   camera: NO_CAMERA,
   publications: {},
   publicationOrder: [],
@@ -372,6 +383,9 @@ export const useMediaStore = create<MediaStore>()((set) => ({
   },
   setShareAudio: (shareAudio) => {
     set({ shareAudio });
+  },
+  setShareHardware: (shareHardware) => {
+    set({ shareHardware });
   },
 
   setPublishPreset: (publishPreset) => {

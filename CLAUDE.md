@@ -67,6 +67,7 @@ Violar qualquer uma destas invalida o trabalho, mesmo que compile e passe nos te
 ├── desktop/
 │   ├── src-tauri/              # core Rust: cofre, bandeja, IPC
 │   │   ├── capture.rs          # enumeracao de fontes, laco de captura e miniatura
+│   │   ├── gpu/                # captura, conversao e H.264 na placa (ADR-0043, em teste)
 │   │   ├── preview.rs          # preview local da propria tela e do seletor (ADR-0030)
 │   │   ├── publisher.rs        # conexao LiveKit que publica (identidade `~pub`)
 │   │   ├── audio.rs            # WASAPI process loopback, excluindo o Discord

@@ -378,6 +378,14 @@ describe('o motivo pelo qual a conexão de mídia desistiu', () => {
   });
 });
 
+describe('a placa de vídeo codifica (ADR-0043)', () => {
+  it('é a primeira tentativa, e desligar dura a sessão', () => {
+    expect(fresh().shareHardware).toBe(true);
+    useMediaStore.getState().setShareHardware(false);
+    expect(useMediaStore.getState().shareHardware).toBe(false);
+  });
+});
+
 describe('o som do computador (issue #8)', () => {
   it('vem ligado, porque é o que o usuário espera de compartilhar tela', () => {
     expect(fresh().shareAudio).toBe(true);

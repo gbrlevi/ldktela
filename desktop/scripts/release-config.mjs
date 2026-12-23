@@ -60,4 +60,29 @@ const csp = base.app.security.csp
   )
   .join('; ');
 
-process.stdout.write(JSON.stringify({ app: { security: { csp } } }));
+const config = { app: { security: { csp } } };
+
+// Canary: outro aplicativo, ao lado do estável, e não uma versão dele. Nome e
+// identificador próprios dão pasta, dados e entrada de desinstalação separados;
+// testar não custa a instalação que funciona (DECISIONS.md, canal canary).
+const tag = pick('CANARY_TAG');
+if (tag !== '') {
+  const parts = tag.match(/^v(\d+\.\d+\.\d+)-canary\.(\d+)$/);
+  if (parts === null) {
+    console.error(`CANARY_TAG precisa ter a forma vX.Y.Z-canary.N, e veio "${tag}"`);
+    process.exit(1);
+  }
+  config.productName = 'ldktela canary';
+  config.identifier = 'br.com.ldktela.desktop.canary';
+  config.version = tag.slice(1);
+  config.bundle = {
+    // Sem assinatura nem `latest.json`: ninguém é atualizado para um canary.
+    createUpdaterArtifacts: false,
+    // O MSI só aceita números na versão.
+    windows: { wix: { version: `${parts[1]}.${parts[2]}` } },
+  };
+  // E um canary não se atualiza para o estável, que é outro aplicativo.
+  config.plugins = { updater: { endpoints: [] } };
+}
+
+process.stdout.write(JSON.stringify(config));

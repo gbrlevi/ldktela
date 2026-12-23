@@ -171,6 +171,12 @@ export function PublisherPanel() {
           </Notice>
         )}
 
+        {stats !== null && stats.encoder !== null && (
+          <p className="mt-group truncate text-xs text-text-faint" title={stats.encoder}>
+            H.264 em {stats.encoder}
+          </p>
+        )}
+
         <p className="mt-group text-text-faint">
           {viewerIds.length === 0
             ? 'Ninguém assistindo ainda'

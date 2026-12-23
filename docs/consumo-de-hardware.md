@@ -94,6 +94,12 @@ conta; experimente 1080p30" quando o encoder disser `cpu` é barato e resolve o 
   exatamente o que o ADR-0032 mostrou ser delicado.
 - H.264 por hardware também mudaria o codec da sala, e o ADR-0032 escolheu VP9 com medição.
 
+> **Correção (2026-12-22, [ADR-0043](adr/0043-codificacao-na-placa-de-video.md)).** A segunda via é
+> menos arriscada do que o texto acima diz: o repasse `PreEncoded` devolve o bitrate alvo do controle
+> de congestionamento (`take_rate_control_request`) e os pedidos de quadro-chave
+> (`take_keyframe_request`). O controle continua sendo do libwebrtc; só a codificação sai dele. Há um
+> protótipo no canary, e o que falta é o número.
+
 Não recomendo começar por aqui. Recomendo **medir primeiro** se o encode é mesmo o incômodo real
 dos usuários, ou se o que incomoda é a soma preview + decodificação de N telas, que custa muito
 menos para atacar.

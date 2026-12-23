@@ -14,7 +14,7 @@ use tokio::sync::Mutex;
 
 use crate::capture::{self, Capture, ShareSource, SourceKind};
 use crate::preview::{self, Preview, GRID_FPS, THUMBNAIL_MAX};
-use crate::publisher::{Preset, Publisher, PublisherStats, Source};
+use crate::publisher::{Preset, Publisher, PublisherStats, ScreenEncoder, Source};
 
 /// Emitted when a publication ends without the user asking: the SFU dropped us,
 /// the window being shared was closed, or the camera was unplugged. The
@@ -39,6 +39,19 @@ pub struct StartRequest {
     pub kind: SourceKind,
     pub preset: Preset,
     pub audio: bool,
+    /// Try the graphics card first (ADR-0043). `false` goes straight to VP9 on
+    /// the CPU, which is also how the two are compared on the same machine.
+    pub hardware: bool,
+}
+
+/// Which encoder a share got, and why it is not the one asked for.
+#[derive(Debug, Clone, Serialize)]
+pub struct EncoderReport {
+    pub hardware: bool,
+    /// What Windows calls it. `null` on the software path.
+    pub name: Option<String>,
+    /// Set when the card was asked for and could not. The share is up anyway.
+    pub fallback: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -46,6 +59,7 @@ pub struct StartedShare {
     /// `null` when sharing without audio; otherwise which of the two capture
     /// modes we actually got, so the interface can warn (RF-30).
     pub audio: Option<AudioModeReport>,
+    pub encoder: EncoderReport,
 }
 
 /// Mirrors `audio::AudioMode`, but exists on every platform so the wire shape
@@ -89,6 +103,13 @@ impl Serialize for ShareFailure {
 #[derive(Default)]
 pub struct Sharing {
     live: Mutex<Live>,
+    /// O caminho de GPU caiu no meio de uma transmissao nesta sessao.
+    ///
+    /// A proxima vai direto para o VP9: repetir o que acabou de falhar deixaria a
+    /// pessoa apertando um botao que cai de novo. Reabrir o aplicativo tenta
+    /// outra vez.
+    #[cfg(target_os = "windows")]
+    gpu_broken: std::sync::atomic::AtomicBool,
     /// Uma miniatura por vez.
     ///
     /// O seletor pede todas de uma vez, e cada pedido abre um `DesktopCapturer`
@@ -132,6 +153,7 @@ impl Live {
 
 struct ScreenActive {
     capture: Capture,
+    encoder: EncoderReport,
     preview: Preview,
     /// Guardado a parte do `Preview` para que ligar e desligar o preview nao
     /// precise tomar posse de nada.
@@ -227,9 +249,18 @@ pub async fn share_start(
         .parse()
         .map_err(|_| ShareFailure::BadSource)?;
 
+    // Antes de publicar: o codec faz parte da publicacao, entao saber se a placa
+    // de video da conta nao pode ficar para depois (ADR-0043).
+    let (prepared, encoder) = choose_encoder(&state, &request, source_id).await;
+
     let publisher = connect(&mut live, &app, &request.url, &request.token).await?;
+    let with = if encoder.hardware {
+        ScreenEncoder::Hardware
+    } else {
+        ScreenEncoder::Software
+    };
     let (video, audio_sink) = match publisher
-        .publish_screen(request.preset, request.audio)
+        .publish_screen(request.preset, with, request.audio)
         .await
     {
         Ok(sinks) => sinks,
@@ -244,15 +275,23 @@ pub async fn share_start(
     preview_control.set(true, GRID_FPS, false);
 
     let lost = app.clone();
-    let capture = match capture::start(
-        request.kind,
-        source_id,
-        request.preset.ceiling(),
-        request.preset.fps(),
-        video,
-        Some(tap),
-        move || give_up(&lost, Source::Screen, "fonte encerrada".to_owned()),
-    ) {
+    let started = match prepared {
+        #[cfg(target_os = "windows")]
+        Some(prepared) => {
+            let watched = publisher.screen_demand();
+            Ok(prepared.start(video, Some(tap), watched, move |why| gpu_lost(&lost, why)))
+        }
+        _ => capture::start(
+            request.kind,
+            source_id,
+            request.preset.ceiling(),
+            request.preset.fps(),
+            video,
+            Some(tap),
+            move || give_up(&lost, Source::Screen, "fonte encerrada".to_owned()),
+        ),
+    };
+    let capture = match started {
         Ok(capture) => capture,
         Err(error) => {
             preview.stop();
@@ -266,12 +305,118 @@ pub async fn share_start(
 
     live.screen = Some(ScreenActive {
         capture,
+        encoder: encoder.clone(),
         preview,
         preview_control,
         #[cfg(target_os = "windows")]
         audio: audio.0,
     });
-    Ok(StartedShare { audio: audio.1 })
+    Ok(StartedShare {
+        audio: audio.1,
+        encoder,
+    })
+}
+
+#[cfg(target_os = "windows")]
+type Prepared = crate::gpu::Prepared;
+/// Fora do Windows o caminho de GPU nao existe, e este tipo nao tem valor nenhum.
+#[cfg(not(target_os = "windows"))]
+type Prepared = std::convert::Infallible;
+
+/// Tries the graphics card, and says why when it does not serve (ADR-0043).
+///
+/// Nunca falha: maquina sem encoder, driver velho e jogo segurando a placa dao
+/// todos no mesmo lugar, que e o VP9 de sempre.
+#[cfg(target_os = "windows")]
+async fn choose_encoder(
+    state: &Sharing,
+    request: &StartRequest,
+    source_id: u64,
+) -> (Option<Prepared>, EncoderReport) {
+    let software = |fallback: Option<String>| {
+        (
+            None,
+            EncoderReport {
+                hardware: false,
+                name: None,
+                fallback,
+            },
+        )
+    };
+    if !request.hardware {
+        return software(None);
+    }
+    if state.gpu_broken.load(std::sync::atomic::Ordering::Relaxed) {
+        return software(Some(
+            "a placa de video falhou numa transmissao anterior; reabra o aplicativo para tentar \
+             de novo"
+                .to_owned(),
+        ));
+    }
+    let (kind, preset) = (request.kind, request.preset);
+    let tried = tauri::async_runtime::spawn_blocking(move || {
+        crate::gpu::prepare(
+            kind,
+            source_id,
+            preset.ceiling(),
+            preset.fps(),
+            preset.max_bitrate(),
+        )
+    })
+    .await;
+    match tried {
+        Ok(Ok(prepared)) => {
+            let report = EncoderReport {
+                hardware: true,
+                name: Some(prepared.encoder.clone()),
+                fallback: None,
+            };
+            (Some(prepared), report)
+        }
+        Ok(Err(error)) => {
+            eprintln!("compartilhamento: indo de VP9 ({error})");
+            software(Some(error.to_string()))
+        }
+        Err(error) => software(Some(error.to_string())),
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+async fn choose_encoder(
+    _state: &Sharing,
+    request: &StartRequest,
+    _source_id: u64,
+) -> (Option<Prepared>, EncoderReport) {
+    (
+        None,
+        EncoderReport {
+            hardware: false,
+            name: None,
+            fallback: request
+                .hardware
+                .then(|| "so no Windows por enquanto".to_owned()),
+        },
+    )
+}
+
+/// The GPU capture ended by itself: the source left, or the path broke.
+#[cfg(target_os = "windows")]
+fn gpu_lost(app: &AppHandle, why: crate::gpu::Lost) {
+    let reason = match why {
+        crate::gpu::Lost::Source => "fonte encerrada".to_owned(),
+        crate::gpu::Lost::Broken(error) => {
+            if let Some(state) = app.try_state::<Sharing>() {
+                state
+                    .gpu_broken
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            format!(
+                "a placa de video parou de codificar ({error}). Compartilhe de novo: a proxima \
+                 usa o processador"
+            )
+        }
+    };
+    give_up(app, Source::Screen, reason);
 }
 
 /// Desfaz, no core, uma publicacao que morreu sozinha.
@@ -371,6 +516,9 @@ pub async fn share_stats(
     stats.captured_frames = screen.capture.produced_frames();
     stats.encoded_frames = screen.capture.delivered_frames();
     stats.audio_samples = audio_samples(screen);
+    // O libwebrtc so ve o repasse e responderia "software".
+    stats.hardware_encoder |= screen.encoder.hardware;
+    stats.encoder.clone_from(&screen.encoder.name);
     Ok(Some(stats))
 }
 

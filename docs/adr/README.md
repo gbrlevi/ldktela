@@ -94,3 +94,4 @@ certas.
 | [0040](0040-novidades-vem-do-release-e-aparecem-uma-vez.md) | As novidades vêm do release no GitHub e aparecem uma vez, depois de atualizar | Aceito |
 | [0041](0041-entrar-numa-tela-e-um-gesto.md) | Entrar numa tela é um gesto, não o padrão | Aceito; substitui o padrão do 0036 |
 | [0042](0042-quem-assiste-declara-o-que-assiste.md) | Quem assiste declara o que assiste, num atributo do LiveKit | Aceito; corrige a contagem do 0036 |
+| [0043](0043-codificacao-na-placa-de-video.md) | Captura e H.264 na placa de vídeo, com o VP9 de reserva | **Proposto**: em teste no canary |

@@ -1,6 +1,10 @@
 //! Núcleo nativo do cliente desktop: cofre, bandeja e IPC.
 
 mod capture;
+/// Captura, conversao e H.264 na placa de video (ADR-0043). So Windows; onde ela
+/// nao serve, `capture` e o VP9 por software continuam sendo o caminho.
+#[cfg(target_os = "windows")]
+mod gpu;
 mod preview;
 mod publisher;
 mod seen;
@@ -61,18 +65,32 @@ struct Tray {
     live: Image<'static>,
 }
 
+/// O nome que aparece na janela e na bandeja.
+///
+/// Vem da configuracao porque o canary e instalado ao lado do estavel, e dois
+/// icones iguais chamados "ldktela" nao dizem qual e qual.
+fn display_name(app: &tauri::AppHandle) -> &str {
+    app.config().product_name.as_deref().unwrap_or("ldktela")
+}
+
 /// Espelha na bandeja o que a sala ja sabe: se estamos no ar.
 ///
 /// Sem isto, "Parar de compartilhar" estaria sempre clicavel, inclusive quando
 /// nao ha nada para parar — e um menu que aceita um clique sem fazer nada e pior
 /// do que um item apagado.
 #[tauri::command]
-fn tray_set_sharing(tray: State<'_, Tray>, sharing: bool, what: Option<String>) {
+fn tray_set_sharing(
+    app: tauri::AppHandle,
+    tray: State<'_, Tray>,
+    sharing: bool,
+    what: Option<String>,
+) {
     let _ = tray.stop.set_enabled(sharing);
+    let name = display_name(&app);
     let tooltip = match (sharing, what.as_deref()) {
-        (true, Some(title)) if !title.trim().is_empty() => format!("ldktela — no ar: {title}"),
-        (true, _) => "ldktela — no ar".to_string(),
-        (false, _) => "ldktela".to_string(),
+        (true, Some(title)) if !title.trim().is_empty() => format!("{name} — no ar: {title}"),
+        (true, _) => format!("{name} — no ar"),
+        (false, _) => name.to_owned(),
     };
     let _ = tray.icon.set_tooltip(Some(tooltip));
     let icon = if sharing { &tray.live } else { &tray.idle };
@@ -210,6 +228,7 @@ fn build_main_window(app: &tauri::App) -> tauri::Result<()> {
     };
     let handle = app.handle().clone();
     WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .title(display_name(app.handle()))
         .on_new_window(move |url, features| {
             if url.as_str() != "about:blank" {
                 return NewWindowResponse::Deny;
@@ -223,7 +242,7 @@ fn build_main_window(app: &tauri::App) -> tauri::Result<()> {
             let label = format!("destacada-{}", DETACHED.fetch_add(1, Ordering::Relaxed));
             match WebviewWindowBuilder::new(&handle, label, WebviewUrl::External(url))
                 .window_features(features)
-                .title("ldktela")
+                .title(display_name(&handle))
                 .build()
             {
                 Ok(window) => NewWindowResponse::Create { window },
@@ -292,7 +311,7 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 
     let icon = TrayIconBuilder::new()
         .icon(idle.clone())
-        .tooltip("ldktela")
+        .tooltip(display_name(app))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

@@ -43,6 +43,7 @@ export function SharePicker({ loadSources, loadThumbnail, onCancel, onConfirm }:
   // sugere uma segunda transmissão, que não é o que acontece.
   const publishing = useMediaStore((state) => state.publishing);
   const [audio, setAudio] = useState(useMediaStore.getState().shareAudio);
+  const [hardware, setHardware] = useState(useMediaStore.getState().shareHardware);
   const [preset, setPreset] = useState<PublishPreset>(useMediaStore.getState().publishPreset);
   const [nonce, setNonce] = useState(0);
 
@@ -83,9 +84,10 @@ export function SharePicker({ loadSources, loadThumbnail, onCancel, onConfirm }:
   const confirm = useCallback(() => {
     if (chosen !== null) {
       useMediaStore.getState().setShareAudio(audio);
+      useMediaStore.getState().setShareHardware(hardware);
       onConfirm({ sourceId: chosen.id, kind: chosen.kind, audio, title: chosen.title }, preset);
     }
-  }, [chosen, audio, preset, onConfirm]);
+  }, [chosen, audio, hardware, preset, onConfirm]);
 
   return (
     <Dialog
@@ -214,6 +216,21 @@ export function SharePicker({ loadSources, loadThumbnail, onCancel, onConfirm }:
           <Hint>
             Resolução e taxa de quadros são suas: é a sua máquina que codifica. Quem assiste escolhe
             entre as camadas que chegam.
+          </Hint>
+        </div>
+
+        <div className="mt-row flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="text-text-faint">Codificação</span>
+          <Toggle
+            checked={hardware}
+            onChange={setHardware}
+            label="Usar a placa de vídeo"
+            describedBy="share-hardware-hint"
+          />
+          <Hint id="share-hardware-hint">
+            O vídeo sai em H.264 direto da placa de vídeo, sem passar pelo processador, e sobra mais
+            para o jogo. Se a sua não servir, a transmissão começa mesmo assim, no processador.
+            Desligado, vai sempre pelo processador, em VP9.
           </Hint>
         </div>
 
