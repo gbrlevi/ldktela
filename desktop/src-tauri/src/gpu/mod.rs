@@ -40,7 +40,7 @@ use windows::Win32::System::Threading::{
 
 use crate::capture::{fit, Capture, Size, SourceKind};
 use blit::{Blitter, Pixels};
-use encoder::{since, Encoded, Encoder};
+use encoder::{since, Encoded, Encoder, ROUNDING};
 use wgc::Target;
 
 /// NV12 textures in rotation. The encoder reads them after `submit` returns, so
@@ -414,8 +414,10 @@ fn warm_up(
     while began.elapsed() < WARM_UP_WITHIN {
         encoder.poll(&mut ready)?;
         for encoded in ready.drain(..) {
+            // "A partir de": alguns atendem o pedido no quadro seguinte. Um
+            // quadro-chave espontaneo nao confunde, porque so viria em segundos.
             if encoded.unit.keyframe
-                && asked_at == Some(encoded.time)
+                && asked_at.is_some_and(|asked| encoded.time + ROUNDING >= asked)
                 && encoder.knows_parameter_sets()
             {
                 return Ok(());
@@ -621,7 +623,7 @@ impl Pipeline {
                     self.encoder.poll(&mut encoded)?;
                 }
                 for picture in encoded.drain(..) {
-                    if picture.time >= from {
+                    if picture.time + ROUNDING >= from {
                         self.deliver(sink, &picture);
                         job.delivered.fetch_add(1, Ordering::Relaxed);
                     }

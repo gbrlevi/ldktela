@@ -42,6 +42,11 @@ use crate::capture::Size;
 
 /// Media Foundation counts time in 100 ns units.
 const TICKS_PER_SECOND: i64 = 10_000_000;
+/// How far a frame's time may come back from the one it went in with.
+///
+/// Um driver que guarda o tempo em microssegundos, ou no relogio de 90 kHz do
+/// H.264, devolve um numero um pouco diferente. Bem menos que um quadro.
+pub const ROUNDING: i64 = TICKS_PER_SECOND / 1000;
 /// How long an encoder may sit on a frame, or refuse new ones, before we call it
 /// dead. Longe de qualquer engasgo normal, inclusive com a GPU em 100%.
 const STALLED: Duration = Duration::from_secs(4);
@@ -470,7 +475,11 @@ impl Encoder {
             unsafe { read(&sample) }.map_err(|error| self.failed("saida ilegivel", &error))?;
         // Por tempo, e nao um por um: um encoder pode pular quadro para caber no
         // bitrate, e contar saidas acumularia os pulados para sempre.
-        while self.inside.front().is_some_and(|(at, _)| *at <= time) {
+        while self
+            .inside
+            .front()
+            .is_some_and(|(at, _)| *at <= time + ROUNDING)
+        {
             self.inside.pop_front();
         }
         Ok(self
