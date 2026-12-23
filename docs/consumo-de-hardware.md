@@ -98,7 +98,7 @@ conta; experimente 1080p30" quando o encoder disser `cpu` é barato e resolve o 
 > menos arriscada do que o texto acima diz: o repasse `PreEncoded` devolve o bitrate alvo do controle
 > de congestionamento (`take_rate_control_request`) e os pedidos de quadro-chave
 > (`take_keyframe_request`). O controle continua sendo do libwebrtc; só a codificação sai dele. Há um
-> protótipo no canary, e o que falta é o número.
+> protótipo no topete, e o que falta é o número.
 
 Não recomendo começar por aqui. Recomendo **medir primeiro** se o encode é mesmo o incômodo real
 dos usuários, ou se o que incomoda é a soma preview + decodificação de N telas, que custa muito

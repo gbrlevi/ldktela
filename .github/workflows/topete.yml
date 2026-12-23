@@ -1,16 +1,16 @@
-name: canary
+name: topete
 
-# Instalador de teste, a partir da `develop`. Dispara numa tag `vX.Y.Z-canary.N` e
+# Instalador de teste, a partir da `develop`. Dispara numa tag `vX.Y.Z-topete.N` e
 # sai como prerelease: `releases/latest`, que e o que o atualizador do estavel
 # consulta, ignora prerelease, entao ninguem recebe isto sem baixar a mao.
 #
-# Nao usa a chave de assinatura do atualizador: um canary nao atualiza ninguem.
+# Nao usa a chave de assinatura do atualizador: um topete nao atualiza ninguem.
 on:
   push:
-    tags: ["v*-canary.*"]
+    tags: ["v*-topete.*"]
 
 concurrency:
-  group: canary-${{ github.ref }}
+  group: topete-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -47,11 +47,11 @@ jobs:
         env:
           VITE_SERVER_ORIGIN: ${{ vars.VITE_SERVER_ORIGIN }}
           LIVEKIT_PUBLIC_URL: ${{ vars.LIVEKIT_PUBLIC_URL }}
-          CANARY_TAG: ${{ github.ref_name }}
+          TOPETE_TAG: ${{ github.ref_name }}
         run: |
-          node scripts/release-config.mjs > "$RUNNER_TEMP/canary.json"
-          export TAURI_CONFIG="$(cat "$RUNNER_TEMP/canary.json")"
-          npm run tauri -- build --config "$RUNNER_TEMP/canary.json"
+          node scripts/release-config.mjs > "$RUNNER_TEMP/topete.json"
+          export TAURI_CONFIG="$(cat "$RUNNER_TEMP/topete.json")"
+          npm run tauri -- build --config "$RUNNER_TEMP/topete.json"
 
       # O release costuma ja existir, como rascunho com as notas de quem o abriu;
       # aqui so entra o instalador, e so entao ele fica visivel.

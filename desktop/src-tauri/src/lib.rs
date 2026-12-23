@@ -67,7 +67,7 @@ struct Tray {
 
 /// O nome que aparece na janela e na bandeja.
 ///
-/// Vem da configuracao porque o canary e instalado ao lado do estavel, e dois
+/// Vem da configuracao porque o topete e instalado ao lado do estavel, e dois
 /// icones iguais chamados "ldktela" nao dizem qual e qual.
 fn display_name(app: &tauri::AppHandle) -> &str {
     app.config().product_name.as_deref().unwrap_or("ldktela")

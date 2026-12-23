@@ -1,6 +1,6 @@
 # ADR-0043 — Captura e H.264 na placa de vídeo, com o VP9 de reserva
 
-- **Status:** Proposto — em teste no canary. Vira Aceito ou Rejeitado com a medição descrita no fim.
+- **Status:** Proposto — em teste no topete. Vira Aceito ou Rejeitado com a medição descrita no fim.
 - **Data:** 2026-12-22
 - **Se aceito, substitui em parte:** [ADR-0032](0032-a-escada-do-vp9-e-temporal.md) (que passa a
   valer só para o caminho de reserva)

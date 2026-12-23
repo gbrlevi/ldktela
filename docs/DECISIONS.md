@@ -832,10 +832,10 @@ autoridade (`docs/adr/` > `docs/SRS-v2.0-*.md` > `docs/websocket.md` >
   depois de atualizar (RF-28) continua funcionando: o `relaunch` passa pelo `RunEvent::Exit`, onde
   o plugin solta o mutex antes de o processo novo subir.
 
-- **[S10] O canary é outro aplicativo, instalado ao lado do estável.** Sai da branch `develop`, por
-  tag `vX.Y.Z-canary.N` (`canary.yml`), como *prerelease*. Nome e identificador próprios
+- **[S10] O topete é outro aplicativo, instalado ao lado do estável.** Sai da branch `develop`, por
+  tag `vX.Y.Z-topete.N` (`topete.yml`), como *prerelease*. Nome e identificador próprios
   (`ldktela topete`) dão pasta e entrada de desinstalação separadas, para que testar nunca custe a
   instalação que funciona. Não tem `latest.json` nem atualizador: `releases/latest` ignora
-  *prerelease*, então ninguém no estável é puxado, e trocar de canary é instalar o `.msi` seguinte. A
+  *prerelease*, então ninguém no estável é puxado, e trocar de topete é instalar o `.msi` seguinte. A
   sessão no cofre é a mesma dos dois, então não se abre os dois ao mesmo tempo: cada um renovaria o
   token que o outro ainda está usando.
