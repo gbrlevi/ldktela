@@ -62,6 +62,6 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release view "$TAG" >/dev/null 2>&1 ||
-            gh release create "$TAG" --verify-tag --draft --prerelease --title "ldktela canary $TAG" --notes ""
+            gh release create "$TAG" --verify-tag --draft --prerelease --title "ldktela topete $TAG" --notes ""
           gh release upload "$TAG" desktop/src-tauri/target/release/bundle/msi/*.msi --clobber
           gh release edit "$TAG" --draft=false --prerelease --latest=false

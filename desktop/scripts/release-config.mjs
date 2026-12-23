@@ -72,7 +72,7 @@ if (tag !== '') {
     console.error(`CANARY_TAG precisa ter a forma vX.Y.Z-canary.N, e veio "${tag}"`);
     process.exit(1);
   }
-  config.productName = 'ldktela canary';
+  config.productName = 'ldktela topete';
   config.identifier = 'br.com.ldktela.desktop.canary';
   config.version = tag.slice(1);
   config.bundle = {

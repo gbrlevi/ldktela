@@ -834,7 +834,7 @@ autoridade (`docs/adr/` > `docs/SRS-v2.0-*.md` > `docs/websocket.md` >
 
 - **[S10] O canary é outro aplicativo, instalado ao lado do estável.** Sai da branch `develop`, por
   tag `vX.Y.Z-canary.N` (`canary.yml`), como *prerelease*. Nome e identificador próprios
-  (`ldktela canary`) dão pasta e entrada de desinstalação separadas, para que testar nunca custe a
+  (`ldktela topete`) dão pasta e entrada de desinstalação separadas, para que testar nunca custe a
   instalação que funciona. Não tem `latest.json` nem atualizador: `releases/latest` ignora
   *prerelease*, então ninguém no estável é puxado, e trocar de canary é instalar o `.msi` seguinte. A
   sessão no cofre é a mesma dos dois, então não se abre os dois ao mesmo tempo: cada um renovaria o
