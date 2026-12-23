@@ -5,7 +5,9 @@ name: release
 # ato deliberado, e o atualizador puxa todo mundo para o que estiver publicado.
 on:
   push:
-    tags: ["v*"]
+    # Canary tem workflow proprio (canary.yml): daqui ele sairia assinado e com
+    # `latest.json`, que e exatamente o que um canary nao pode ter.
+    tags: ["v*", "!v*-canary.*"]
   # Permite um ensaio sem criar tag. O rascunho fica como draft e nao alcanca
   # ninguem ate ser publicado a mao.
   workflow_dispatch:

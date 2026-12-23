@@ -1,0 +1,67 @@
+name: canary
+
+# Instalador de teste, a partir da `develop`. Dispara numa tag `vX.Y.Z-canary.N` e
+# sai como prerelease: `releases/latest`, que e o que o atualizador do estavel
+# consulta, ignora prerelease, entao ninguem recebe isto sem baixar a mao.
+#
+# Nao usa a chave de assinatura do atualizador: um canary nao atualiza ninguem.
+on:
+  push:
+    tags: ["v*-canary.*"]
+
+concurrency:
+  group: canary-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> desktop/src-tauri/target
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+        working-directory: desktop
+
+      # `--config`, e nao TAURI_CONFIG como no release: aqui mudam tambem o nome, o
+      # identificador e a versao do MSI, que sao do empacotador e nao so do CSP.
+      # A variavel vai junto porque e nela que `vite.config.ts` confere o CSP.
+      - name: Gerar o instalador
+        shell: bash
+        working-directory: desktop
+        env:
+          VITE_SERVER_ORIGIN: ${{ vars.VITE_SERVER_ORIGIN }}
+          LIVEKIT_PUBLIC_URL: ${{ vars.LIVEKIT_PUBLIC_URL }}
+          CANARY_TAG: ${{ github.ref_name }}
+        run: |
+          node scripts/release-config.mjs > "$RUNNER_TEMP/canary.json"
+          export TAURI_CONFIG="$(cat "$RUNNER_TEMP/canary.json")"
+          npm run tauri -- build --config "$RUNNER_TEMP/canary.json"
+
+      # O release costuma ja existir, como rascunho com as notas de quem o abriu;
+      # aqui so entra o instalador, e so entao ele fica visivel.
+      - name: Publicar
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --draft --prerelease --title "ldktela canary $TAG" --notes ""
+          gh release upload "$TAG" desktop/src-tauri/target/release/bundle/msi/*.msi --clobber
+          gh release edit "$TAG" --draft=false --prerelease --latest=false
